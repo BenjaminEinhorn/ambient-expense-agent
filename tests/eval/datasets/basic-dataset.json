@@ -1,0 +1,18 @@
+{
+  "eval_cases": [
+    {
+      "eval_case_id": "auto_approve_under_100",
+      "prompt": {
+        "role": "user",
+        "parts": [{"text": "{\"amount\": 45.50, \"submitter\": \"Bob\", \"category\": \"Meals\", \"description\": \"Lunch\", \"date\": \"2026-07-08\"}"}]
+      }
+    },
+    {
+      "eval_case_id": "require_review_over_100",
+      "prompt": {
+        "role": "user",
+        "parts": [{"text": "{\"amount\": 150.00, \"submitter\": \"Alice\", \"category\": \"Travel\", \"description\": \"Hotel stay\", \"date\": \"2026-07-08\"}"}]
+      }
+    }
+  ]
+}

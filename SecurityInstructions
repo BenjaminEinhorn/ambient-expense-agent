@@ -1,0 +1,14 @@
+Let's add security controls to the graph. Before any expense reaches the LLM
+reviewer, add a security checkpoint to the graph that does
+two things:
+
+  1. Scrub personal data from the description — SSNs and credit-card numbers must
+     never reach the model or the logs, and the human-approval payload should be
+     clean too. Remember which categories you redacted.
+  2. Defend against prompt injection — if the description is stuffed with
+     instructions trying to force an auto-approval or bypass the rules, don't let
+     the model see it at all: route it straight to a human for review and flag it
+     as a security event.
+
+Clean expenses should continue on to the LLM reviewer. Show me how this checkpoint
+slots into the graph.

@@ -1,0 +1,64 @@
+I'm building an ambient expense-approval agent as an ADK 2.0 graph workflow — use
+the new Workflow graph API (function nodes wired together by edges, with
+RequestInput for the human-in-the-loop step), not the 1.x SequentialAgent /
+LlmAgent style.
+
+Here's the behavior I want:
+An expense report arrives as a JSON event — the
+details sit under a "data" key that might be base64-encoded (real Pub/Sub) or
+plain JSON (local testing). The agent pulls out the expense (amount, submitter,
+category, description, date), then applies one rule:
+  - Under $100 → auto-approve instantly, no LLM involved.
+  - $100 or more → an LLM reviews it for risk factors and raises an alert, then
+    the workflow pauses for a human to approve or reject; once they decide,
+    record the outcome.
+
+Keep the dollar threshold and the routing in python code — the model is only there
+for the risk judgment. Put the threshold and the model (gemini-3.1-flash-lite)
+in a config, and the agent under expense_agent/.  Then walk me through the graph
+you wired up step by step, highlighting the code I should be paying attention to.
+
+[ START ]
+                         │
+                         ▼
+               ┌──────────────────┐
+               │  parse_expense   │  <-- Decodes Base64/JSON event
+               └──────────────────┘
+                         │
+                         ▼
+               ┌──────────────────┐
+               │   route_expense  │  <-- Evaluates Python threshold ($100)
+               └──────────────────┘
+                    /        \
+         ( < $100 )/          \( >= $100 )
+                  /            \
+                 ▼              ▼
+     ┌──────────────┐        ┌──────────────┐
+     │ auto_approve │        │  llm_review  │ <-- gemini-3.1-flash-lite
+     └──────────────┘        └──────────────┘
+            │                       │
+            │                       ▼
+            │                ┌──────────────┐
+            │                │ human_review │ <-- RequestInput (HITL Pause)
+            │                └──────────────┘
+            \                       /
+             \                     /
+              ▼                   ▼
+            ┌───────────────────────┐
+            │    record_outcome     │ <-- Persists final determination
+            └───────────────────────┘
+                         │
+                         ▼
+                      [ END ]
+
+                      
+                      
+### Graph Edge Topology Reference
+- START -> parse_expense
+- parse_expense -> route_expense
+- route_expense -> auto_approve (Conditional: If amount < $100)
+- route_expense -> llm_review    (Conditional: If amount >= $100)
+- auto_approve -> record_outcome
+- llm_review -> human_review
+- human_review -> record_outcome
+- record_outcome -> END

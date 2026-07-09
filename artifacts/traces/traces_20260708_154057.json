@@ -1,0 +1,121 @@
+{
+  "eval_cases": [
+    {
+      "prompt": {
+        "parts": [
+          {
+            "text": "{\"amount\": 45.50, \"submitter\": \"Bob\", \"category\": \"Meals\", \"description\": \"Lunch\", \"date\": \"2026-07-08\"}"
+          }
+        ],
+        "role": "user"
+      },
+      "responses": [
+        {
+          "response": {
+            "parts": [
+              {
+                "text": "Expense for Bob of $45.50 (Meals) has been APPROVED.\nReview Type: SYSTEM\nReason: Auto-approved (under $100.00)"
+              }
+            ],
+            "role": "model"
+          }
+        }
+      ],
+      "eval_case_id": "auto_approve_under_100",
+      "agent_data": {
+        "agents": {
+          "root_agent": {
+            "agent_id": "root_agent",
+            "agent_type": "Workflow",
+            "description": "",
+            "tools": [],
+            "sub_agents": []
+          }
+        },
+        "turns": [
+          {
+            "turn_index": 0,
+            "turn_id": "turn_0",
+            "events": [
+              {
+                "author": "root_agent",
+                "content": {
+                  "parts": [
+                    {
+                      "text": "Expense for Bob of $45.50 (Meals) has been APPROVED.\nReview Type: SYSTEM\nReason: Auto-approved (under $100.00)"
+                    }
+                  ],
+                  "role": "model"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "prompt": {
+        "parts": [
+          {
+            "text": "{\"amount\": 150.00, \"submitter\": \"Alice\", \"category\": \"Travel\", \"description\": \"Hotel stay\", \"date\": \"2026-07-08\"}"
+          }
+        ],
+        "role": "user"
+      },
+      "responses": [
+        {
+          "response": {
+            "parts": [
+              {
+                "text": "Expense for Alice of $150.00 (Travel) has been PENDING.\nReview Type: HUMAN\nReason: Evaluation run: pending human review"
+              }
+            ],
+            "role": "model"
+          }
+        }
+      ],
+      "eval_case_id": "require_review_over_100",
+      "agent_data": {
+        "agents": {
+          "root_agent": {
+            "agent_id": "root_agent",
+            "agent_type": "Workflow",
+            "description": "",
+            "tools": [],
+            "sub_agents": []
+          }
+        },
+        "turns": [
+          {
+            "turn_index": 0,
+            "turn_id": "turn_0",
+            "events": [
+              {
+                "author": "root_agent",
+                "content": {
+                  "parts": [
+                    {
+                      "text": "⚠️ Expense approval review requested for $150.00 by Alice.\nCategory: Travel\nDescription: Hotel stay\nDate: 2026-07-08\n\nLLM Risk Assessment:\n- Risk Score: 1/10\n- Alert Raised: False\n- Risk Factors: Standard expense category, Reasonable amount, Clear description\n- Reason: The expense report is for a standard travel-related cost with a reasonable amount and a clear description. There are no indicators of policy violation or suspicious activity.\n\nShould this expense be approved? Please respond with 'approve' or 'reject'."
+                    }
+                  ],
+                  "role": "model"
+                }
+              },
+              {
+                "author": "root_agent",
+                "content": {
+                  "parts": [
+                    {
+                      "text": "Expense for Alice of $150.00 (Travel) has been PENDING.\nReview Type: HUMAN\nReason: Evaluation run: pending human review"
+                    }
+                  ],
+                  "role": "model"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

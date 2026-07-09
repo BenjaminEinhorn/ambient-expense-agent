@@ -1,0 +1,1 @@
+curl -s http://localhost:8080/ -H "Content-Type: application/json" -d "{\"message\":{\"data\":\"$(printf '%s' '{"amount":45,"submitter":"bob@company.com","category":"meals","description":"Team lunch","date":"2026-04-12"}' | base64 | tr -d '\n')\",\"attributes\":{\"source\":\"test\"}},\"subscription\":\"test-sub\"}"
