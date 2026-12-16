@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Expense queue</title>
+  <style>
+    :root { color-scheme: light; font: 16px system-ui, sans-serif; color: #172725; background: #f4f6f4; }
+    body { margin: 0; }
+    [hidden] { display: none !important; }
+    main { max-width: 68rem; margin: 3rem auto; padding: 0 1.25rem; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: clamp(1.75rem, 4vw, 2.6rem); letter-spacing: -.035em; }
+    header, .toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
+    header, .toolbar, form { margin-bottom: 1.25rem; }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    button, input, select, .primary { border: 1px solid #b6c2be; border-radius: .45rem; padding: .55rem .7rem; background: white; color: inherit; }
+    button:disabled { cursor: wait; opacity: .6; }
+    .primary { background: #155e4b; border-color: #155e4b; color: white; text-decoration: none; }
+    :focus-visible { outline: 3px solid #208872; outline-offset: 3px; }
+    .access { display: flex; align-items: end; gap: .65rem; flex-wrap: wrap; }
+    label { display: grid; gap: .375rem; }
+    .panel { border: 1px solid #d7dfdb; border-radius: .75rem; background: white; overflow-x: auto; }
+    table { border-collapse: collapse; text-align: left; width: 100%; min-width: 39rem; }
+    td, th { padding: .8rem; border-bottom: 1px solid #e1e7e4; }
+    th { font-size: .85rem; background: #eef2ef; }
+    tr:last-child td { border-bottom: 0; }
+    td:first-child { overflow-wrap: anywhere; max-width: 17rem; }
+    .expense-id { display: block; font: .75rem ui-monospace, monospace; color: #455950; margin-top: .25rem; }
+    .status { white-space: nowrap; }
+    details { margin-top: .4rem; font-size: .85rem; color: #455950; }
+    details p { margin-top: .3rem; }
+    summary { cursor: pointer; }
+    .pending { color: #7a4900; }
+    .approved { color: #155e4b; }
+    .rejected, .error { color: #a12831; }
+    .notice { min-height: 1.5rem; margin: .5rem 0; }
+    #submissions { margin: 0 0 1rem; padding-left: 1.2rem; }
+    #submissions:empty { display: none; }
+    #more { margin-top: 1rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Expense queue</h1>
+      <a class="primary" href="/submit">New expense</a>
+    </header>
+    <form class="access" id="access">
+      <label>Reviewer token<input type="password" name="token" required autocomplete="off"></label>
+      <button type="submit">Open queue</button>
+    </form>
+    <div class="toolbar" id="toolbar" hidden>
+      <label>Show
+        <select id="filter">
+          <option value="pending">Needs review</option>
+          <option value="all">All expenses</option>
+        </select>
+      </label>
+      <button id="refresh" type="button">Refresh</button>
+    </div>
+    <ul id="submissions" aria-live="polite"></ul>
+    <p class="notice" id="notice" role="status"></p>
+    <div class="panel" id="panel" hidden>
+      <table>
+        <thead><tr><th scope="col">Expense</th><th scope="col">Amount</th><th scope="col">Source</th><th scope="col">Status</th><th scope="col">Review</th></tr></thead>
+        <tbody id="results"></tbody>
+      </table>
+    </div>
+    <button id="more" type="button" hidden>Load more</button>
+  </main>
+  <script>
+    const byId = (id) => document.getElementById(id);
+    const results = byId("results");
+    const notice = byId("notice");
+    const filter = byId("filter");
+    const statusText = {processing: "Processing", pending: "Needs review", approved: "Approved", rejected: "Rejected"};
+    let reviewerToken = "";
+    let cursor = null;
+    let refreshVersion = 0;
+    let additionalPageLoaded = false;
+    let queueSnapshot = "";
+    const expanded = new Set();
+    const reviewing = new Set();
+
+    async function requestJson(url, options = {}) {
+      const response = await fetch(url, options);
+      const data = await response.json();
+      if (!response.ok) {
+        const message = typeof data.detail === "string" ? data.detail : "The request could not be completed.";
+        throw Object.assign(new Error(message), {status: response.status});
+      }
+      return data;
+    }
+
+    function showNotice(message, isError = false) {
+      notice.textContent = message;
+      notice.classList.toggle("error", isError);
+    }
+
+    function reviewerHeaders() {
+      return {Authorization: `Bearer ${reviewerToken}`};
+    }
+
+    async function loadQueue(append = false) {
+      if (!reviewerToken) return;
+      const version = ++refreshVersion;
+      const pending = filter.value === "pending";
+      const query = append && cursor ? `?${pending ? "after" : "before"}=${encodeURIComponent(cursor)}` : "";
+      try {
+        const data = await requestJson(`/expenses/${pending ? "pending" : "queue"}${query}`, {
+          headers: reviewerHeaders()
+        });
+        if (version !== refreshVersion) return;
+        const snapshot = JSON.stringify([pending, data]);
+        if (!append) {
+          if (snapshot === queueSnapshot && !additionalPageLoaded) return;
+          results.replaceChildren();
+          queueSnapshot = snapshot;
+        }
+        data.expenses.forEach(renderExpense);
+        cursor = data.next_cursor;
+        additionalPageLoaded = append;
+        byId("panel").hidden = data.expenses.length === 0 && !append;
+        byId("toolbar").hidden = false;
+        byId("more").hidden = !cursor;
+        if (!append) showNotice(data.expenses.length ? "" : "No expenses to show.");
+      } catch (error) {
+        if (version !== refreshVersion) return;
+        if (error.status === 401 || error.status === 503) {
+          reviewerToken = "";
+          queueSnapshot = "";
+          results.replaceChildren();
+          byId("panel").hidden = true;
+          byId("toolbar").hidden = true;
+          byId("more").hidden = true;
+        }
+        showNotice(error.message, true);
+      }
+    }
+
+    function renderExpense(item) {
+      const row = results.insertRow();
+      const expense = item.outcome?.expense;
+      const title = row.insertCell();
+      title.textContent = expense?.description || expense?.category || "Expense";
+      const id = document.createElement("code");
+      id.className = "expense-id";
+      id.textContent = item.expense_id;
+      title.append(id);
+      if (expense) {
+        const details = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = "Details";
+        details.append(summary);
+        details.open = expanded.has(item.expense_id);
+        details.addEventListener("toggle", () => {
+          if (details.open) expanded.add(item.expense_id);
+          else expanded.delete(item.expense_id);
+        });
+        const assessment = item.outcome.risk_assessment;
+        const fields = [
+          ["Submitter", expense.submitter],
+          ["Transaction date", expense.date || "Missing"],
+          ["Category", expense.category],
+          ["Description", expense.description || "Missing"],
+          ...(assessment ? [
+            ["Risk score", `${assessment.risk_score}/10`],
+            ["Alert", assessment.alert_raised ? "Raised" : "None"],
+            ["Risk factors", assessment.risk_factors.join(", ") || "None identified"],
+            ["Explanation", assessment.explanation]
+          ] : [])
+        ];
+        for (const [label, value] of fields) {
+          const paragraph = document.createElement("p");
+          const name = document.createElement("strong");
+          name.textContent = label;
+          paragraph.append(name, " ", value);
+          details.append(paragraph);
+        }
+        title.append(details);
+      }
+      row.insertCell().textContent = expense ? `$${expense.amount}` : "—";
+      row.insertCell().textContent = item.subscription;
+      const status = row.insertCell();
+      status.className = `status ${item.workflow_status}`;
+      status.textContent = statusText[item.workflow_status] || item.workflow_status;
+      const review = row.insertCell();
+      if (item.workflow_status === "pending") {
+        for (const decision of ["approve", "reject"]) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.disabled = reviewing.has(item.expense_id);
+          button.textContent = decision === "approve" ? "Approve" : "Reject";
+          button.addEventListener("click", () => recordDecision(item.expense_id, decision, review));
+          review.append(button, " ");
+        }
+      } else if (item.reviewer) {
+        review.textContent = item.reviewer;
+      }
+    }
+
+    function activity(message) {
+      const entry = document.createElement("li");
+      entry.textContent = message;
+      byId("submissions").prepend(entry);
+      return entry;
+    }
+
+    async function recordDecision(id, decision, cell) {
+      if (reviewing.has(id)) return;
+      reviewing.add(id);
+      cell.querySelectorAll("button").forEach((button) => { button.disabled = true; });
+      const entry = activity(`Recording decision for ${id}…`);
+      try {
+        const receipt = await requestJson(`/expenses/${id}/decision`, {
+          method: "POST",
+          headers: {...reviewerHeaders(), "Content-Type": "application/json"},
+          body: JSON.stringify({decision})
+        });
+        entry.textContent = `${statusText[receipt.workflow_status]} · ${id}`;
+      } catch (error) {
+        entry.textContent = `${error.message} · ${id}`;
+        entry.classList.add("error");
+      } finally {
+        reviewing.delete(id);
+        queueSnapshot = "";
+        await loadQueue();
+      }
+    }
+
+    byId("access").addEventListener("submit", (event) => {
+      event.preventDefault();
+      reviewerToken = event.currentTarget.elements.token.value.trim();
+      event.currentTarget.reset();
+      loadQueue();
+    });
+    byId("refresh").addEventListener("click", () => loadQueue());
+    byId("more").addEventListener("click", () => loadQueue(true));
+    filter.addEventListener("change", () => loadQueue());
+    setInterval(() => {
+      if (!additionalPageLoaded && document.visibilityState === "visible") loadQueue();
+    }, 8000);
+  </script>
+</body>
+</html>

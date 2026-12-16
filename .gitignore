@@ -209,3 +209,6 @@ tools/a2a-inspector/
 credentials*.json
 Credentials
 
+
+# Local expense records and workflow checkpoints
+/expense-data/

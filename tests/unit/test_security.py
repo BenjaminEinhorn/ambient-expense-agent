@@ -15,11 +15,11 @@
 import pytest
 from google.adk.events.event import Event
 
-from app.expense_agent.agent import (
+from app.expense_agent.workflow import (
     Expense,
     RiskAssessment,
-    scrub_description,
     detect_prompt_injection,
+    scrub_description,
     security_checkpoint,
 )
 

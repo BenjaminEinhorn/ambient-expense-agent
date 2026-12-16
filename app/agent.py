@@ -18,6 +18,6 @@ Imports the ambient expense-approval agent graph workflow from the
 expense_agent package as the root agent.
 """
 
-from app.expense_agent.agent import app, root_agent
+from app.expense_agent.workflow import app, root_agent
 
 __all__ = ["app", "root_agent"]

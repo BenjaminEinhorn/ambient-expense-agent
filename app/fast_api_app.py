@@ -13,14 +13,13 @@
 # limitations under the License.
 
 import contextlib
-import os
 import logging
+import os
 from collections.abc import AsyncIterator
 
-import google.auth
 from a2a.server.tasks import InMemoryTaskStore
 from dotenv import load_dotenv
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from google.adk.cli.fast_api import get_fast_api_app
 from google.adk.runners import Runner
 
@@ -28,17 +27,20 @@ from app.app_utils import services
 from app.app_utils.a2a import attach_a2a_routes
 from app.app_utils.telemetry import setup_telemetry
 from app.app_utils.typing import Feedback
+from app.expense_agent.api import load_reviewers, router
+from app.expense_agent.store import ExpenseStore
 
 # Configure standard Python logging for console logs
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
 logger = logging.getLogger("ambient_agent")
 
 load_dotenv()
-setup_telemetry()
-_, project_id = google.auth.default()
+os.environ.setdefault("ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS", "false")
+if os.getenv("EXPENSE_CLOUD_TELEMETRY") == "true":
+    setup_telemetry()
 allow_origins = (
     os.getenv("ALLOW_ORIGINS", "").split(",") if os.getenv("ALLOW_ORIGINS") else None
 )
@@ -51,14 +53,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     from app.agent import app as adk_app
     from app.agent import root_agent
 
+    app.state.expense_app = adk_app
+    app.state.expense_store = ExpenseStore.from_environment()
+    app.state.reviewers = load_reviewers()
+    app.state.push_token = os.getenv("EXPENSE_PUSH_TOKEN")
+
     runner = Runner(
         app=adk_app,
         session_service=services.get_session_service(),
         artifact_service=services.get_artifact_service(),
         auto_create_session=True,
     )
-    app.state.runner = runner
-    app.state.agent_app_name = adk_app.name
     await attach_a2a_routes(
         app,
         agent=root_agent,
@@ -69,20 +74,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     yield
 
 
-app: FastAPI = get_fast_api_app(
-    agents_dir=AGENT_DIR,
-    web=True,
-    artifact_service_uri=services.ARTIFACT_SERVICE_URI,
-    allow_origins=allow_origins,
-    session_service_uri=services.SESSION_SERVICE_URI,
-    otel_to_cloud=False,
-    lifespan=lifespan,
-)
-app.title = "ambient-expense-agent"
-app.description = "API for interacting with the Agent ambient-expense-agent"
-
-
-@app.post("/feedback")
 def collect_feedback(feedback: Feedback) -> dict[str, str]:
     """Collect and log feedback.
 
@@ -92,56 +83,28 @@ def collect_feedback(feedback: Feedback) -> dict[str, str]:
     Returns:
         Success message
     """
-    logger.info(f"Feedback received: {feedback.model_dump()}")
+    logger.info("Feedback received with score %s", feedback.score)
     return {"status": "success"}
 
 
-@app.post("/")
-async def handle_pubsub(request: Request):
-    """Accepts Pub/Sub trigger messages and feeds each one into the workflow."""
-    try:
-        body = await request.json()
-    except Exception as e:
-        logger.error(f"Failed to parse JSON body: {e}")
-        return {"status": "error", "message": "Invalid JSON"}
-
-    subscription = body.get("subscription", "")
-    # Normalize subscription path to keep session records readable
-    # e.g., projects/my-project/subscriptions/my-sub -> my-sub
-    session_id = subscription.split("/")[-1] if subscription else "default-subscription"
-    user_id = "pubsub-user"
-
-    message_dict = body.get("message")
-    if not message_dict:
-        logger.error("Request body missing 'message'")
-        return {"status": "error", "message": "Missing 'message' in request body"}
-
-    import json
-    from google.genai import types
-    from google.adk.utils.context_utils import Aclosing
-
-    message_str = json.dumps(message_dict)
-    new_message = types.Content(
-        role="user",
-        parts=[types.Part.from_text(text=message_str)]
+def create_app() -> FastAPI:
+    app = get_fast_api_app(
+        agents_dir=AGENT_DIR,
+        web=True,
+        artifact_service_uri=services.ARTIFACT_SERVICE_URI,
+        allow_origins=allow_origins,
+        session_service_uri=services.SESSION_SERVICE_URI,
+        otel_to_cloud=False,
+        lifespan=lifespan,
     )
+    app.title = "ambient-expense-agent"
+    app.description = "API for interacting with the Agent ambient-expense-agent"
+    app.include_router(router)
+    app.add_api_route("/feedback", collect_feedback, methods=["POST"])
+    return app
 
-    runner = request.app.state.runner
 
-    logger.info(f"Pub/Sub trigger message received for subscription: {subscription} (session_id={session_id})")
-
-    events = []
-    async with Aclosing(
-        runner.run_async(
-            user_id=user_id,
-            session_id=session_id,
-            new_message=new_message,
-        )
-    ) as agen:
-        async for event in agen:
-            events.append(event)
-
-    return {"status": "success", "session_id": session_id}
+app = create_app()
 
 
 # Main execution
