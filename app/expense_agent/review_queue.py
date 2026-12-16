@@ -7,7 +7,6 @@ from hashlib import sha256
 from google.adk.agents.invocation_context import InvocationContext
 from google.adk.events.event import Event
 from google.adk.plugins.base_plugin import BasePlugin
-from google.genai import types
 
 from app.expense_agent.store import ExpenseStore
 
@@ -57,13 +56,6 @@ class RecordInteractiveExpenses(BasePlugin):
             save_interactive_expense, expense_id, outcome, checkpoint
         )
         event.actions.state_delta["expense_id"] = expense_id
-        if event.content is not None:
-            event.content.parts = [
-                *(event.content.parts or []),
-                types.Part(
-                    text=f"Expense ID: {expense_id}. View the expense queue at /expenses."
-                ),
-            ]
         return event
 
 

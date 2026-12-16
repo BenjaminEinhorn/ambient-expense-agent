@@ -1,0 +1,91 @@
+:root {
+  color-scheme: light;
+  font: 15px/1.5 system-ui, sans-serif;
+  color: #182235;
+  background: #f6f7fa;
+  --ink: #182235;
+  --muted: #516078;
+  --line: #dce1e9;
+  --accent: #294ed0;
+  --paper: #fff;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+a { color: var(--accent); }
+p, h1, h2, h3, dl { margin: 0; }
+h1 { font-size: clamp(1.8rem, 4vw, 2.6rem); line-height: 1.12; letter-spacing: -.045em; }
+h2 { font-size: 1.3rem; line-height: 1.25; letter-spacing: -.025em; }
+h3 { font-size: 1rem; }
+ul { margin: .35rem 0 0; padding-left: 1.25rem; }
+.topbar { background: var(--paper); border-bottom: 1px solid var(--line); }
+.bar, main { max-width: 72rem; margin: auto; padding-inline: clamp(1rem, 4vw, 2.25rem); }
+.bar { min-height: 3.6rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.brand { text-decoration: none; font-weight: 750; color: var(--ink); }
+main { padding-block: clamp(1.4rem, 4vw, 3rem); }
+main.narrow { max-width: 42rem; }
+.heading, .list-controls, .actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem; }
+.heading { margin-bottom: 1.4rem; }
+.muted, dt { color: var(--muted); }
+.muted { font-size: .9rem; }
+.notice:not(:empty) { margin: .7rem 0; }
+.error { color: #a12636; }
+.panel { background: var(--paper); border: 1px solid var(--line); border-radius: .85rem; padding: 1.25rem; }
+.stack { display: grid; gap: 1rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .8rem; }
+label { display: grid; gap: .3rem; font-weight: 600; min-width: 0; }
+input, textarea, button, .button { font: inherit; color: inherit; border: 1px solid #aeb9ca; border-radius: .5rem; padding: .53rem .7rem; background: var(--paper); min-width: 0; }
+input, textarea { width: 100%; }
+textarea { resize: vertical; }
+button, .button, summary { cursor: pointer; }
+button:disabled { cursor: wait; opacity: .6; }
+.button { text-decoration: none; display: inline-block; }
+.primary { background: var(--accent); border-color: var(--accent); color: white; font-weight: 650; }
+.danger { color: #a12636; }
+:focus-visible { outline: 3px solid #6083ff; outline-offset: 2px; }
+.queue { display: grid; grid-template-columns: minmax(15rem, 1fr) minmax(0, 1.9fr); gap: 1rem; align-items: start; }
+.list-controls { margin-bottom: .65rem; }
+.entries, .receipts { list-style: none; padding: 0; }
+.entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; text-align: left; gap: .17rem .6rem; width: 100%; border-color: transparent; border-radius: .55rem; }
+.entry:hover, .entry[aria-current="true"] { background: #edf1ff; border-color: #c5d1fc; }
+.entry > * { overflow-wrap: anywhere; }
+.entry-title { font-weight: 650; }
+.amount { font-weight: 750; font-variant-numeric: tabular-nums; }
+.status { font-size: .83rem; font-weight: 650; color: #455675; align-self: center; }
+.status[data-status="pending"] { color: #815211; }
+.status[data-status="approved"] { color: #146842; }
+.status[data-status="rejected"] { color: #a12636; }
+.receipts li { padding: .7rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+dt { font-size: .83rem; }
+dd { margin: .2rem 0 0; overflow-wrap: anywhere; white-space: pre-line; }
+.review-section { border-top: 1px solid var(--line); padding-top: .85rem; overflow-wrap: anywhere; }
+.review-section p { margin-top: .4rem; white-space: pre-line; }
+.share-line { margin-bottom: 1rem; }
+details summary { font-weight: 650; color: var(--accent); }
+details[open] summary { margin-bottom: .7rem; }
+@media (max-width: 46rem) { .queue { grid-template-columns: 1fr; } }
+
+.page-tabs, .queue-tabs { display: flex; align-items: stretch; gap: .2rem; }
+.page-tabs a, .queue-tabs button {
+  padding: .65rem .8rem;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: .4rem .4rem 0 0;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.page-tabs a:hover, .queue-tabs button:hover { background: #f0f3fb; }
+.page-tabs a[aria-current="page"], .queue-tabs button[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  background: #edf1ff;
+  color: var(--accent);
+}
+.expense-prompt { background: #edf1ff; border: 1px solid #ccd7fc; border-radius: .65rem; padding: 1rem; }
+.expense-prompt p { margin-top: .45rem; }
+@media (max-width: 32rem) {
+  .bar { flex-wrap: wrap; padding-top: .6rem; gap: .25rem; }
+  .page-tabs { width: 100%; }
+}

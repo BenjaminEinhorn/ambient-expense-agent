@@ -74,6 +74,13 @@ def load_reviewers() -> dict[str, str]:
 
 
 def require_reviewer(request: Request, credentials: BearerCredentials) -> str:
+    if (
+        request.app.state.local_demo
+        and request.client is not None
+        and request.client.host in {"127.0.0.1", "::1"}
+        and request.url.hostname in {"127.0.0.1", "::1", "localhost"}
+    ):
+        return "Local demo"
     reviewers = request.app.state.reviewers
     if not reviewers:
         raise HTTPException(503, "Reviewer authentication is not configured")
@@ -279,7 +286,11 @@ async def process_submission(
 
 @router.get("/submit", include_in_schema=False)
 def submit_expense_page() -> FileResponse:
-    return FileResponse(Path(__file__).with_name("submit.html"), media_type="text/html")
+    return FileResponse(
+        Path(__file__).with_name("submit.html"),
+        media_type="text/html",
+        headers={"Cache-Control": "no-cache"},
+    )
 
 
 @router.post("/submit")
@@ -327,9 +338,29 @@ async def extract_expense_entry(
     return prepared.expense.model_dump(mode="json")
 
 
+@router.get("/", include_in_schema=False)
 @router.get("/expenses", include_in_schema=False)
 def expense_queue_page() -> FileResponse:
-    return FileResponse(Path(__file__).with_name("review.html"), media_type="text/html")
+    return FileResponse(
+        Path(__file__).with_name("review.html"),
+        media_type="text/html",
+        headers={"Cache-Control": "no-cache"},
+    )
+
+
+@router.get("/expense-ui.css", include_in_schema=False)
+def expense_styles() -> FileResponse:
+    return FileResponse(
+        Path(__file__).with_name("expense-ui.css"), media_type="text/css"
+    )
+
+
+@router.get("/receipts/{expense_id}")
+def expense_receipt(request: Request, expense_id: str) -> dict[str, str]:
+    row = request.app.state.expense_store.get(expense_id)
+    if row is None:
+        raise HTTPException(404, "Expense receipt not found")
+    return {"expense_id": row["expense_id"], "workflow_status": row["status"]}
 
 
 @router.get("/expenses/queue", dependencies=[Depends(require_reviewer)])

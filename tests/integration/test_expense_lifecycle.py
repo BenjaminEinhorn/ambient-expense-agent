@@ -567,7 +567,7 @@ def test_submission_form_prefill_and_required_metadata(db_path, model):
         assert page.status_code == 200
         for label in (
             "Submitter",
-            "Transaction date",
+            "Purchase date",
             "Amount in USD",
             "Category",
             "Description",
@@ -680,3 +680,94 @@ def test_review_can_proceed_while_another_submitter_is_still_processing(db_path,
             assert [item["expense_id"] for item in waiting] == [alice_id]
             assert waiting[0]["outcome"]["expense"]["submitter"] == "Alice"
     assert model.await_count == 2
+
+
+def test_queue_is_home_and_submitter_receipt_matches_review_item(db_path, model):
+    with TestClient(create_app()) as client:
+        home = client.get("/", follow_redirects=False)
+        assert home.status_code == 200
+        assert "<h1>Review queue</h1>" in home.text
+        assert 'href="/" aria-current="page">Review queue</a>' in home.text
+        assert 'href="/submit">New expense</a>' in home.text
+        assert 'data-view="pending">Needs review</button>' in home.text
+        assert ">All expenses</button>" in home.text
+        assert "<h1>Review queue</h1>" in client.get("/expenses").text
+        assert client.get("/expense-ui.css").status_code == 200
+
+        form = client.get("/submit").text
+        assert 'href="/submit" aria-current="page">New expense</a>' in form
+        assert 'href="/">Review queue</a>' in form
+        assert '<h2 id="prompt-title">What to include</h2>' in form
+        assert form.index('id="prompt-title"') < form.index('id="note"')
+        assert "<strong>Template:</strong>" in form
+        assert "Include your name, purchase date, total in USD, category" in form
+        assert "why it was for work" in form
+        assert "<strong>Example:</strong>" in form
+        assert "Reviewer token" not in form
+
+        submission = client.post(
+            "/submit", json=expense_entry("Jordan"), headers=PUSH_HEADERS
+        )
+        assert submission.status_code == 200, submission.text
+        expense_id = submission.json()["expense_id"]
+        receipt_url = f"/receipts/{expense_id}"
+        assert client.get(receipt_url).json() == {
+            "expense_id": expense_id,
+            "workflow_status": "pending",
+        }
+        assert client.get("/expenses/pending").status_code == 401
+        queue = client.get("/expenses/pending", headers=REVIEW_HEADERS).json()[
+            "expenses"
+        ]
+        assert queue[0]["expense_id"] == expense_id
+        assert queue[0]["outcome"]["expense"]["submitter"] == "Jordan"
+        decision = client.post(
+            f"/expenses/{expense_id}/decision",
+            json={"decision": "approve"},
+            headers=REVIEW_HEADERS,
+        )
+        assert decision.status_code == 200
+        assert client.get(receipt_url).json() == {
+            "expense_id": expense_id,
+            "workflow_status": "approved",
+        }
+
+
+def test_local_demo_opens_queue_and_records_decisions_without_token(
+    db_path, model, monkeypatch
+):
+    monkeypatch.setenv("EXPENSE_LOCAL_DEMO", "true")
+
+    with TestClient(
+        create_app(), base_url="http://127.0.0.1:8080", client=("127.0.0.1", 50000)
+    ) as client:
+        submitted = client.post(
+            "/submit", headers=PUSH_HEADERS, json=expense_entry("Jordan")
+        )
+        assert submitted.status_code == 200
+        expense_id = submitted.json()["expense_id"]
+        pending = client.get("/expenses/pending")
+        assert pending.status_code == 200
+        assert pending.json()["expenses"][0]["expense_id"] == expense_id
+        decision = client.post(
+            f"/expenses/{expense_id}/decision", json={"decision": "approve"}
+        )
+        assert decision.status_code == 200
+        assert decision.json()["reviewer"] == "Local demo"
+        assert (
+            client.get(f"/receipts/{expense_id}").json()["workflow_status"]
+            == "approved"
+        )
+
+    with TestClient(
+        create_app(), base_url="http://127.0.0.1:8080", client=("192.0.2.10", 50000)
+    ) as client:
+        assert client.get("/expenses/pending").status_code == 401
+
+    with TestClient(
+        create_app(), base_url="http://shared.example", client=("127.0.0.1", 50000)
+    ) as client:
+        assert client.get("/expenses/pending").status_code == 401
+        assert (
+            client.get("/expenses/pending", headers=REVIEW_HEADERS).status_code == 200
+        )

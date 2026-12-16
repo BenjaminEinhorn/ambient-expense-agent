@@ -11,24 +11,25 @@ uv sync --locked
 make run
 ```
 
-Share [the submission form](http://127.0.0.1:8080/submit) with submitters. It asks
-for a name, transaction date, amount in USD, category, and a description with
-the business purpose. People can fill the form directly or use **Fill fields
-from a note** to let Gemini suggest values, then check them before submitting.
-The submitter name is self-reported.
+Open [the review queue](http://127.0.0.1:8080/) as the reviewer. The queue
+starts with expenses that need review, oldest first. The localhost demo opens
+the queue directly. The ADK console is available at `/dev-ui/`.
 
-The reviewer opens [the expense queue](http://127.0.0.1:8080/expenses) using the
-reviewer token and sees pending expenses from all submitters. Each accepted
-expense gets its own ID and can be submitted while other requests are processing
-or waiting for review. Open **Details** to inspect the expense fields, risk score,
-alert, risk factors, and explanation before making a decision.
+For a team, run **one** app on a host everyone can reach:
 
-For multiple devices, run one shared instance behind your internal HTTPS proxy
-and give people its `/submit` URL. Keep the same persistent SQLite database
-for the submitter and reviewer pages. `make run` listens only on loopback by
-default. Set `EXPENSE_HOST` and `EXPENSE_PORT` if your hosting setup needs a
-different bind address or port. `make playground` serves the same pages and
-enables code reload for the ADK UI. API documentation is at `/docs`.
+```sh
+make run EXPENSE_HOST=0.0.0.0
+```
+
+Open `http://SERVER-ADDRESS:8080/` from your device and use **Share submission
+link**. Teammates open `http://SERVER-ADDRESS:8080/submit` on their own devices
+and can keep their receipt link to check status. Shared reviewer access uses
+the reviewer token from `.env`. For a shared deployment, use your internal
+HTTPS proxy and keep the SQLite volume on the server. `127.0.0.1` reaches only the device you are using.
+
+The submission page shows what to include and gives a complete example.
+People can use **Fill from note** or enter the fields directly. Each expense
+can be submitted while someone else is submitting or waiting for review.
 
 ### Configure Gemini for text input
 

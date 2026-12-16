@@ -3,98 +3,93 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>New expense</title>
-  <style>
-    :root { color-scheme: light; font: 16px system-ui, sans-serif; color: #172725; background: #f4f6f4; }
-    [hidden] { display: none !important; }
-    body { margin: 0; }
-    main { max-width: 44rem; margin: 3rem auto; padding: 0 1.25rem; }
-    h1 { font-size: clamp(1.75rem, 4vw, 2.6rem); letter-spacing: -.035em; margin: 0 0 1.2rem; }
-    form, details { background: white; border: 1px solid #d7dfdb; border-radius: .75rem; padding: 1.25rem; margin-bottom: 1rem; }
-    summary { cursor: pointer; font-weight: 600; }
-    label { display: grid; gap: .35rem; margin-bottom: .9rem; min-width: 0; }
-    details label { margin-top: 1rem; }
-    textarea { resize: vertical; }
-    button, input, textarea { font: inherit; border: 1px solid #b6c2be; border-radius: .45rem; padding: .55rem .7rem; background: white; color: inherit; min-width: 0; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0 1rem; }
-    button { cursor: pointer; }
-    button:disabled { cursor: wait; opacity: .65; }
-    .primary { background: #155e4b; border-color: #155e4b; color: white; }
-    :focus-visible { outline: 3px solid #208872; outline-offset: 3px; }
-    .error { color: #a12831; }
-    #activity { padding-left: 1.25rem; }
-    #activity li { margin-bottom: .65rem; overflow-wrap: anywhere; }
-    #activity button { margin-left: .4rem; }
-    #extract-status { margin-bottom: 0; }
-    #extract-status:empty, #activity:empty { display: none; }
-  </style>
+  <title>New expense · Expenses</title>
+  <link rel="stylesheet" href="/expense-ui.css">
 </head>
 <body>
-  <main>
-    <h1>New expense</h1>
-    <details>
-      <summary>Fill fields from a note</summary>
-      <label>Expense note
-        <textarea id="note" rows="3" maxlength="1200" placeholder="Jordan paid $300 for a video game for a client event on December 16, 2026."></textarea>
-      </label>
-      <button id="extract" type="button">Fill empty fields</button>
-      <p id="extract-status" role="status"></p>
-    </details>
-    <form id="expense-form">
-      <div class="grid">
-        <label>Submitter<input name="submitter" maxlength="256" autocomplete="name" required></label>
-        <label>Transaction date<input name="date" type="date" required></label>
-        <label>Amount in USD<input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" required></label>
-        <label>Category<input name="category" maxlength="128" placeholder="Entertainment" required></label>
+  <header class="topbar">
+    <div class="bar">
+      <span class="brand">Expenses</span>
+      <nav class="page-tabs" aria-label="Expense workspace">
+        <a href="/">Review queue</a>
+        <a href="/submit" aria-current="page">New expense</a>
+      </nav>
+    </div>
+  </header>
+  <main class="narrow">
+    <div class="heading"><h1>New expense</h1></div>
+    <ul class="receipts" id="receipts" aria-live="polite"></ul>
+    <form id="expense-form" class="panel stack">
+      <div class="stack">
+        <div class="expense-prompt" aria-labelledby="prompt-title">
+          <h2 id="prompt-title">What to include</h2>
+          <p id="guidance">Include your name, purchase date, total in USD, category, what you bought, and why it was for work.</p>
+          <p id="template"><strong>Template:</strong> I’m [name]. On [date], I spent $[amount] on [item] for [business reason]. Category: [category].</p>
+          <p id="example"><strong>Example:</strong> I’m Jordan Lee. On December 16, 2026, I spent $300 on a video game for a client demo. Category: Entertainment.</p>
+        </div>
+        <label for="note">Describe your expense</label>
+        <textarea id="note" rows="3" maxlength="1200" aria-describedby="guidance template example"></textarea>
+        <div><button id="extract" type="button">Fill from note</button></div>
+        <p id="extract-status" role="status"></p>
       </div>
-      <label>Description and business purpose
-        <textarea name="description" rows="3" maxlength="1200" placeholder="What was purchased and why?" required></textarea>
-      </label>
-      <label id="submission-access" hidden>Submission token
-        <input name="submissionToken" type="password" autocomplete="off">
-      </label>
-      <button class="primary" type="submit">Submit expense</button>
+      <div class="grid review-section">
+        <label>Submitter<input name="submitter" maxlength="256" autocomplete="name" required></label>
+        <label>Purchase date<input name="date" type="date" required></label>
+        <label>Amount in USD<input name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" required></label>
+        <label>Category<input name="category" maxlength="128" required></label>
+      </div>
+      <label>Description and business purpose<textarea name="description" rows="2" maxlength="1200" required></textarea></label>
+      <label id="submission-access" hidden>Submission token<input name="submissionToken" type="password" autocomplete="off"></label>
+      <div><button class="primary" type="submit">Submit expense</button></div>
     </form>
-    <ul id="activity" aria-live="polite"></ul>
   </main>
   <script>
-    const form = document.getElementById("expense-form");
-    const note = document.getElementById("note");
-    const extract = document.getElementById("extract");
-    const extractStatus = document.getElementById("extract-status");
-    const activity = document.getElementById("activity");
+    const get = (id) => document.getElementById(id);
+    const form = get("expense-form");
+    const note = get("note");
+    const extract = get("extract");
+    const extractStatus = get("extract-status");
     const fields = ["submitter", "date", "amount", "category", "description"];
-    const statuses = {approved: "Approved", pending: "Sent for review", rejected: "Rejected"};
+    const statuses = {processing: "Processing", pending: "Waiting for review", approved: "Approved", rejected: "Rejected"};
     let formVersion = 0;
     let submissionToken = "";
-    const amountInput = form.elements.amount;
-    const positiveAmountMessage = "Use a positive value for the expense amount, for example $24.50.";
 
     function validateAmount() {
-      amountInput.setCustomValidity(amountInput.valueAsNumber <= 0 ? positiveAmountMessage : "");
+      const amount = form.elements.amount;
+      amount.setCustomValidity(amount.valueAsNumber <= 0 ? "Use a positive value for the expense amount." : "");
     }
 
-    amountInput.addEventListener("input", validateAmount);
-
-    function requestKey() {
-      return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    function receiptText(receipt, entry) {
+      entry.textContent = `${statuses[receipt.workflow_status]} · `;
+      const link = document.createElement("a");
+      link.href = `/submit?receipt=${encodeURIComponent(receipt.expense_id)}`;
+      link.textContent = "Check status";
+      entry.append(link);
     }
 
-    async function send(url, contentType, body, key) {
-      submissionToken = form.elements.submissionToken.value.trim() || submissionToken;
-      const headers = {"Content-Type": contentType};
-      if (key) headers["Idempotency-Key"] = key;
-      if (submissionToken) headers.Authorization = `Bearer ${submissionToken}`;
-      const response = await fetch(url, {method: "POST", headers, body});
+    async function request(url, options = {}) {
+      const response = await fetch(url, {cache: "no-store", ...options});
       const data = await response.json();
       if (!response.ok) {
-        if (response.status === 401) document.getElementById("submission-access").hidden = false;
         const message = typeof data.detail === "string" ? data.detail : "The request could not be completed.";
         throw Object.assign(new Error(message), {status: response.status});
       }
       return data;
     }
 
+    function send(path, body, type, key) {
+      submissionToken = form.elements.submissionToken.value.trim() || submissionToken;
+      const headers = {"Content-Type": type};
+      if (key) headers["Idempotency-Key"] = key;
+      if (submissionToken) headers.Authorization = `Bearer ${submissionToken}`;
+      return request(path, {method: "POST", headers, body});
+    }
+
+    function showTokenField(error) {
+      if (error.status === 401) get("submission-access").hidden = false;
+    }
+
+    form.elements.amount.addEventListener("input", validateAmount);
     extract.addEventListener("click", async () => {
       if (!note.value.trim()) {
         note.focus();
@@ -102,70 +97,78 @@
       }
       const version = formVersion;
       extract.disabled = true;
-      extractStatus.textContent = "Reading expense note…";
-      extractStatus.classList.remove("error");
+      extractStatus.textContent = "Reading the note…";
+      extractStatus.className = "";
       try {
-        const expense = await send("/submit/extract", "text/plain", note.value.trim());
+        const suggestion = await send("/submit/extract", note.value.trim(), "text/plain");
         if (version !== formVersion) return;
         for (const field of fields) {
-          const value = expense[field];
+          const value = suggestion[field];
           if (!form.elements[field].value && value && !["Unknown", "Uncategorized"].includes(value)) {
             form.elements[field].value = value;
           }
         }
         validateAmount();
-        extractStatus.textContent = "Check the extracted details and fill any missing fields.";
+        extractStatus.textContent = "Check the values below and fill in any blanks.";
       } catch (error) {
         if (version !== formVersion) return;
+        showTokenField(error);
         extractStatus.textContent = error.message;
-        extractStatus.classList.add("error");
+        extractStatus.className = "error";
       } finally {
         extract.disabled = false;
       }
     });
 
-    async function submitExpense(values, key, entry) {
-      entry.classList.remove("error");
+    async function submit(values, key, entry) {
+      entry.className = "";
       entry.textContent = "Submitting expense…";
       try {
-        const receipt = await send("/submit", "application/json", JSON.stringify(values), key);
-        entry.textContent = `${statuses[receipt.workflow_status]} · Expense ID ${receipt.expense_id}`;
+        receiptText(await send("/submit", JSON.stringify(values), "application/json", key), entry);
       } catch (error) {
-        entry.classList.add("error");
-        entry.textContent = error.message;
+        showTokenField(error);
+        entry.className = "error";
+        entry.textContent = error.message + " ";
         const action = document.createElement("button");
         action.type = "button";
-        if (!error.status || error.status >= 500 || error.status === 401) {
-          action.textContent = "Retry";
-          action.addEventListener("click", () => submitExpense(values, key, entry));
-        } else {
-          action.textContent = "Edit";
-          action.addEventListener("click", () => {
-            for (const field of fields) {
-              if (!form.elements[field].value) form.elements[field].value = values[field];
-            }
-            validateAmount();
-            form.elements.submitter.focus();
-          });
-        }
-        entry.append(" ", action);
+        const retry = !error.status || error.status >= 500 || error.status === 401;
+        action.textContent = retry ? "Retry" : "Edit";
+        action.addEventListener("click", () => {
+          if (retry) return submit(values, key, entry);
+          for (const field of fields) {
+            if (!form.elements[field].value) form.elements[field].value = values[field];
+          }
+          validateAmount();
+          form.elements.submitter.focus();
+        });
+        entry.append(action);
       }
     }
 
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       const values = Object.fromEntries(fields.map((name) => [name, form.elements[name].value.trim()]));
-      submissionToken = form.elements.submissionToken.value.trim() || submissionToken;
+      const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
       const entry = document.createElement("li");
-      activity.prepend(entry);
+      get("receipts").prepend(entry);
+      submissionToken = form.elements.submissionToken.value.trim() || submissionToken;
       formVersion++;
       form.reset();
-      validateAmount();
       note.value = "";
       extractStatus.textContent = "";
-      form.elements.submitter.focus();
-      submitExpense(values, requestKey(), entry);
+      validateAmount();
+      submit(values, key, entry);
     });
+
+    const receiptId = new URLSearchParams(location.search).get("receipt");
+    if (receiptId) {
+      const entry = document.createElement("li");
+      get("receipts").append(entry);
+      entry.textContent = "Loading receipt…";
+      request(`/receipts/${encodeURIComponent(receiptId)}`)
+        .then((receipt) => receiptText(receipt, entry))
+        .catch((error) => { entry.textContent = error.message; });
+    }
   </script>
 </body>
 </html>

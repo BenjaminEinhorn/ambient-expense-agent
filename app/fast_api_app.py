@@ -20,6 +20,7 @@ from collections.abc import AsyncIterator
 from a2a.server.tasks import InMemoryTaskStore
 from dotenv import load_dotenv
 from fastapi import FastAPI
+from fastapi.routing import APIRoute
 from google.adk.cli.fast_api import get_fast_api_app
 from google.adk.runners import Runner
 
@@ -56,6 +57,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.expense_app = adk_app
     app.state.expense_store = ExpenseStore.from_environment()
     app.state.reviewers = load_reviewers()
+    app.state.local_demo = os.getenv("EXPENSE_LOCAL_DEMO") == "true"
     app.state.push_token = os.getenv("EXPENSE_PUSH_TOKEN")
 
     runner = Runner(
@@ -99,6 +101,16 @@ def create_app() -> FastAPI:
     )
     app.title = "ambient-expense-agent"
     app.description = "API for interacting with the Agent ambient-expense-agent"
+    # The expense queue owns the home page. The ADK console stays at /dev-ui/.
+    app.router.routes[:] = [
+        route
+        for route in app.router.routes
+        if not (
+            isinstance(route, APIRoute)
+            and route.path == "/"
+            and route.methods == {"GET"}
+        )
+    ]
     app.include_router(router)
     app.add_api_route("/feedback", collect_feedback, methods=["POST"])
     return app
